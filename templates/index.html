@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My To Do List</title>
+</head>
+<body>
+  <h1>Welcome To My To Do List App!</h1>
+
+  <ul id="task-list">
+    {% for task in tasks %}
+    <li id="task-{{ task.id }}" data-index="{{ task.id }}">
+      <span class="task-text">{{ task.text }}</span>
+      <input class="task-edit-input" type="text" style="display:none;" />
+      <button onclick="startEdit(this)">Edit</button>
+      <button onclick="saveEdit(this)" style="display:none;">Save</button>
+      <button onclick="cancelEdit(this)" style="display:none;">Cancel</button>
+      <button onclick="deleteTask(this)">Delete</button>
+    </li>
+    {% else %}
+    <li id="empty-msg"><em>No tasks yet.</em></li>
+    {% endfor %}
+  </ul>
+
+  <form method="POST" action="{{ url_for('add_task') }}">
+    <label for="newTask">Add Task:</label>
+    <input type="text" id="newTask" name="newTask" required autocomplete="off" />
+    <button type="submit">Add</button>
+  </form>
+
+  <p id="error-msg" style="color:red;display:none;"></p>
+
+  <script>
+    function showError(msg) {
+      const el = document.getElementById('error-msg');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.style.display = 'none', 4000);
+    }
+
+    function checkEmpty() {
+      const list = document.getElementById('task-list');
+      if (!list.querySelector('li[data-index]')) {
+        if (!document.getElementById('empty-msg')) {
+          const li = document.createElement('li');
+          li.id = 'empty-msg';
+          li.innerHTML = '<em>No tasks yet.</em>';
+          list.appendChild(li);
+        }
+      }
+    }
+
+    function deleteTask(btn) {
+      const li = btn.closest('li');
+      const index = li.dataset.index;
+
+      fetch('/delete/' + index, { method: 'DELETE' })
+        .then(function(res) {
+          if (res.ok) {
+            li.remove();
+            checkEmpty();
+          } else {
+            showError('Delete failed. Please try again.');
+          }
+        })
+        .catch(function() {
+          showError('Network error. Could not delete task.');
+        });
+    }
+
+    function startEdit(btn) {
+      const li = btn.closest('li');
+      const textEl  = li.querySelector('.task-text');
+      const inputEl = li.querySelector('.task-edit-input');
+      const buttons = li.querySelectorAll('button');
+
+      inputEl.value = textEl.textContent.trim();
+      textEl.style.display  = 'none';
+      inputEl.style.display = 'inline';
+
+      buttons[0].style.display = 'none';
+      buttons[1].style.display = 'inline';
+      buttons[2].style.display = 'inline';
+      buttons[3].style.display = 'none';
+
+      inputEl.focus();
+      inputEl.onkeydown = function(e) {
+        if (e.key === 'Enter')  saveEdit(buttons[1]);
+        if (e.key === 'Escape') cancelEdit(buttons[2]);
+      };
+    }
+
+    function cancelEdit(btn) {
+      const li = btn.closest('li');
+      const textEl  = li.querySelector('.task-text');
+      const inputEl = li.querySelector('.task-edit-input');
+      const buttons = li.querySelectorAll('button');
+
+      textEl.style.display  = '';
+      inputEl.style.display = 'none';
+
+      buttons[0].style.display = '';
+      buttons[1].style.display = 'none';
+      buttons[2].style.display = 'none';
+      buttons[3].style.display = '';
+    }
+
+    function saveEdit(btn) {
+      const li      = btn.closest('li');
+      const index   = li.dataset.index;
+      const inputEl = li.querySelector('.task-edit-input');
+      const newText = inputEl.value.trim();
+
+      if (!newText) {
+        showError('Task cannot be empty.');
+        inputEl.focus();
+        return;
+      }
+
+      fetch('/edit/' + index, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ task: newText })
+      })
+        .then(function(res) {
+          if (res.ok) {
+            li.querySelector('.task-text').textContent = newText;
+            cancelEdit(btn);
+          } else {
+            showError('Edit failed. Please try again.');
+          }
+        })
+        .catch(function() {
+          showError('Network error. Could not save task.');
+        });
+    }
+  </script>
+</body>
+</html>
